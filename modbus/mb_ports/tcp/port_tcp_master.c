@@ -388,7 +388,7 @@ bool mbm_port_tcp_recv_data(mb_port_base_t *inst, uint8_t **frame, uint16_t *len
     size_t sz = (read_len > 0) ? (size_t)read_len : 0;
     if (sz > MB_TCP_FUNC) {
         uint16_t tid_counter = MB_TCP_MBAP_GET_FIELD(port_obj->ptemp_buf, MB_TCP_TID);
-        if (tid_counter == (info_ptr->tid_counter - 1)) {
+        if (tid_counter == (uint16_t)(info_ptr->tid_counter - 1)) {
             *frame = port_obj->ptemp_buf;
             *length = (uint16_t)sz;
             ESP_LOGD(TAG, "%p, "MB_NODE_FMT(", get packet TID: 0x%04" PRIx16 ":0x%04" PRIx16 ", %p."),
@@ -697,12 +697,9 @@ MB_EVENT_HANDLER(mbm_on_send_data)
                      ctx, (int)info_ptr->index, (int)info_ptr->sock_id,
                      info_ptr->addr_info.ip_addr_str, (unsigned)info_ptr->tid_counter, (int)ret, (unsigned)errno);
             info_ptr->error = 0;
-            // Every successful write increase TID counter
-            if (info_ptr->tid_counter < (USHRT_MAX - 1)) {
-                info_ptr->tid_counter++;
-            } else {
-                info_ptr->tid_counter = (uint16_t)(info_ptr->index << 8U);
-            }
+            // Every successful write increases the TID counter. It must wrap naturally (0xFFFF -> 0),
+            // because the TID of the pending request is derived as (uint16_t)(tid_counter - 1).
+            info_ptr->tid_counter++;
         }
         mb_drv_lock(ctx);
         drv_obj->mb_node_curr = info_ptr;
@@ -737,7 +734,7 @@ MB_EVENT_HANDLER(mbm_on_recv_data)
             if ((sz > MB_TCP_FUNC) && (sz <= sizeof(buf))) {
                 uint16_t tid = MB_TCP_MBAP_GET_FIELD(buf, MB_TCP_TID);
                 ESP_LOGD(TAG, "%p, packet TID: 0x%04" PRIx16 " received.", ctx, tid);
-                if (tid == (node_ptr->tid_counter - 1)) {
+                if (tid == (uint16_t)(node_ptr->tid_counter - 1)) {
                     queue_push(node_ptr->rx_queue, buf, sz, NULL);
                     mb_drv_lock(ctx);
                     node_ptr->recv_time = port_get_timestamp();
